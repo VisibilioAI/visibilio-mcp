@@ -8,15 +8,16 @@ function toFieldDescription(): string | undefined {
 }
 
 describe('get_published_feed window documentation', () => {
-  it('documents that the "to" bound is exclusive of the to date', () => {
+  it('documents that the "to" day is included', () => {
     const description = toFieldDescription();
     expect(description).toBeTypeOf('string');
-    expect(description!.toLowerCase()).toContain('exclusive');
+    expect(description!.toLowerCase()).toContain('inclusive');
+    expect(description!.toLowerCase()).not.toContain('exclusive');
   });
 
-  it('tells callers to pass the next day to include a given day', () => {
+  it('does not tell callers to pass the next day', () => {
     const description = toFieldDescription();
     expect(description).toBeTypeOf('string');
-    expect(description!.toLowerCase()).toMatch(/next day/);
+    expect(description!.toLowerCase()).not.toMatch(/next day/);
   });
 });

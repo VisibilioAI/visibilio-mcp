@@ -476,4 +476,21 @@ describe('publishing — hubs and schedules', () => {
     expect(text).toContain('https://acme.test/why-mcp');
     expect(text).toContain('live');
   });
+
+  it('get_published_feed asks for the whole "to" day, so the day is included on every gateway', async () => {
+    const { session, calls } = buildSession([
+      { match: pathMatcher('GET', '/api/v2/organizations/7/published-feed'), body: { data: [] } },
+    ]);
+    await session.setActiveProduct(147, 'Visibilio');
+
+    await (
+      await findTool('get_published_feed')
+    ).handler({ from: '2026-10-01', to: '2026-10-31' }, session);
+
+    expect(Object.fromEntries(new URL(calls[0]!.url).searchParams)).toEqual({
+      product_id: '147',
+      from: '2026-10-01',
+      to: '2026-10-31T23:59:59.999Z',
+    });
+  });
 });

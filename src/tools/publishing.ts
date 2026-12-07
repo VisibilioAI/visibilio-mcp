@@ -458,6 +458,10 @@ const cancelSchedule = defineTool({
   },
 });
 
+function endOfUtcDay(isoDay: string): string {
+  return `${isoDay}T23:59:59.999Z`;
+}
+
 const getPublishedFeed = defineTool({
   name: 'get_published_feed',
   title: 'Get published feed',
@@ -470,7 +474,7 @@ const getPublishedFeed = defineTool({
     to: isoDate('to')
       .optional()
       .describe(
-        'End of the window (YYYY-MM-DD), exclusive of this date: items published on the "to" day itself are not returned. To include a day, set "to" to the next day.'
+        'End of the window (YYYY-MM-DD), inclusive: items published on the "to" day itself are returned, up to the end of that day in UTC.'
       ),
   },
   annotations: readOnly,
@@ -480,7 +484,8 @@ const getPublishedFeed = defineTool({
       unwrapData(
         await session.client.get(`/api/v2/organizations/${session.organizationId}/published-feed`, {
           ...(productId !== undefined ? { product_id: productId } : {}),
-          ...(pick(args, ['channel', 'from', 'to']) as Record<string, string>),
+          ...(pick(args, ['channel', 'from']) as Record<string, string>),
+          ...(typeof args.to === 'string' ? { to: endOfUtcDay(args.to) } : {}),
         })
       )
     );
