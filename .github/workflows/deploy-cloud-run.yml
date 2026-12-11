@@ -31,6 +31,9 @@ jobs:
   deploy:
     name: Deploy to Cloud Run (${{ github.event.inputs.target || 'prod' }})
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-cloud-run-${{ github.event.inputs.target || 'prod' }}
+      cancel-in-progress: false
     env:
       GCP_PROJECT_ID: visibilio-ai-v2
       GCP_REGION: europe-west1
@@ -42,24 +45,49 @@ jobs:
       GATEWAY_URL: ${{ github.event.inputs.target == 'staging' && 'https://visibilio-api-gateway-v2-staging.vercel.app' || 'https://visibilio-api-gateway-prod.vercel.app' }}
       FRONTEND_URL: ${{ github.event.inputs.target == 'staging' && 'https://visibilio-frontend-v2-staging.vercel.app' || 'https://app.visibilio.ai' }}
     steps:
+      - name: Deploy only the head of main
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "push" ]; then
+            echo "Manual run (${{ github.event_name }}): deploying the selected commit on purpose."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          HEAD_SHA=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$HEAD_SHA" = "${{ github.sha }}" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Deploy skipped: ${{ github.sha }} is no longer the head of main (head is ${HEAD_SHA}). The head's own run deploys it."
+            echo "### Deploy skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "Commit \`${{ github.sha }}\` is no longer the head of \`main\` (head: \`${HEAD_SHA}\`). An older build must never replace a newer one; the head's own run deploys it." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.head.outputs.deploy == 'true'
 
       - name: CI passed on this commit
+        if: steps.head.outputs.deploy == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/require-checks.sh "$GITHUB_SHA" gitleaks "test (18.x)" "test (20.x)" "test (22.x)" live-journeys
 
       - name: Authenticate to GCP
+        if: steps.head.outputs.deploy == 'true'
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
 
       - name: Set up gcloud
+        if: steps.head.outputs.deploy == 'true'
         uses: google-github-actions/setup-gcloud@v2
         with:
           project_id: ${{ env.GCP_PROJECT_ID }}
 
       - name: Deploy to Cloud Run
+        if: steps.head.outputs.deploy == 'true'
         id: deploy
         uses: google-github-actions/deploy-cloudrun@v2
         with:
@@ -82,6 +110,7 @@ jobs:
             VISIBILIO_FRONTEND_URL=${{ env.FRONTEND_URL }}
 
       - name: Smoke-test /health
+        if: steps.head.outputs.deploy == 'true'
         run: |
           URL="${{ steps.deploy.outputs.url }}"
           for i in 1 2 3 4 5; do
