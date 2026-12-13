@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -245,6 +245,39 @@ export function buildHttpApp(options: HttpAppOptions): HttpApp {
     }
   };
 
+  const authorizeSessionCredential = async (
+    req: Request,
+    res: Response,
+    settings: Settings,
+    live: LiveSession
+  ): Promise<boolean> => {
+    const credentialHash = hashCredential(settings.credential);
+    if (sameCredentialHash(live.credentialHash, credentialHash)) return true;
+    let sameUser = false;
+    try {
+      sameUser = (await resolveUserId(settings)) === live.userId;
+    } catch (err) {
+      if (err instanceof AuthenticationError) {
+        rejectAuthenticationFailure(req, res, err);
+        return false;
+      }
+      throw err;
+    }
+    if (!sameUser) {
+      setBearerChallenge(req, res, {
+        error: 'invalid_token',
+        description: 'Credential does not match the session',
+      });
+      res.status(401).json({
+        error: 'invalid_credential',
+        message: 'Credential does not match the session',
+      });
+      return false;
+    }
+    live.rebind(settings.credential, credentialHash);
+    return true;
+  };
+
   const handleStreamable = async (req: Request, res: Response) => {
     const settings = parseSettings(req, res);
     if (!settings) return;
@@ -262,31 +295,7 @@ export function buildHttpApp(options: HttpAppOptions): HttpApp {
         });
         return;
       }
-      if (live.credentialHash !== credentialHash) {
-        // OAuth access tokens expire hourly; a renewed token of the same user keeps the session.
-        let sameUser = false;
-        try {
-          sameUser = (await resolveUserId(settings)) === live.userId;
-        } catch (err) {
-          if (err instanceof AuthenticationError) {
-            rejectAuthenticationFailure(req, res, err);
-            return;
-          }
-          throw err;
-        }
-        if (!sameUser) {
-          setBearerChallenge(req, res, {
-            error: 'invalid_token',
-            description: 'Credential does not match the session',
-          });
-          res.status(401).json({
-            error: 'invalid_credential',
-            message: 'Credential does not match the session',
-          });
-          return;
-        }
-        live.rebind(settings.credential, credentialHash);
-      }
+      if (!(await authorizeSessionCredential(req, res, settings, live))) return;
       await transport.handleRequest(req, res, req.body);
       return;
     }
@@ -414,12 +423,16 @@ export function buildHttpApp(options: HttpAppOptions): HttpApp {
   });
 
   app.post('/messages', async (req: Request, res: Response) => {
+    const settings = parseSettings(req, res);
+    if (!settings) return;
     const sessionId = req.query.sessionId as string | undefined;
     const transport = sessionId ? sseTransports.get(sessionId) : undefined;
-    if (!transport) {
+    const live = sessionId ? sessions.get(sessionId) : undefined;
+    if (!transport || !live) {
       res.status(404).json({ error: 'session_not_found' });
       return;
     }
+    if (!(await authorizeSessionCredential(req, res, settings, live))) return;
     await transport.handlePostMessage(req, res, req.body);
   });
 
@@ -428,6 +441,12 @@ export function buildHttpApp(options: HttpAppOptions): HttpApp {
 
 function hashCredential(credential: string): string {
   return createHash('sha256').update(credential).digest('hex');
+}
+
+function sameCredentialHash(expected: string, actual: string): boolean {
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(actual, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 function extractBearer(req: Request): string | null {

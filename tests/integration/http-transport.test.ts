@@ -224,6 +224,7 @@ describe('HTTP transport — session lifecycle', () => {
     const { app } = buildHttpApp({ baseSettings });
     const response = await request(app)
       .post('/messages?sessionId=does-not-exist')
+      .set('Authorization', 'Bearer vsk_valid')
       .send({ jsonrpc: '2.0', method: 'tools/list', id: 1 });
     expect(response.status).toBe(404);
     expect(response.body.error).toBe('session_not_found');
@@ -233,6 +234,7 @@ describe('HTTP transport — session lifecycle', () => {
     const { app } = buildHttpApp({ baseSettings });
     const response = await request(app)
       .post('/messages')
+      .set('Authorization', 'Bearer vsk_valid')
       .send({ jsonrpc: '2.0', method: 'tools/list', id: 1 });
     expect(response.status).toBe(404);
   });
