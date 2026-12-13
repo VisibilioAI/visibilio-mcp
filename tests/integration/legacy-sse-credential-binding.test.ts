@@ -83,7 +83,9 @@ async function openLegacySseSession(
   const messagesPath = /^data: (.+)$/m.exec(endpointEvent)![1]!.trim();
   const close = async () => {
     abort.abort();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+    server.closeAllConnections();
+    await closed;
   };
   return { baseUrl, messagesPath, nextEvent, close };
 }
