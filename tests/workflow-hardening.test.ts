@@ -31,4 +31,12 @@ describe('workflow hardening ratchet — every file in .github/workflows', () =>
 
     expect(unpinned).toEqual([]);
   });
+
+  it('declares an explicit top-level permissions block instead of the default token scope', () => {
+    const withoutPermissions = readWorkflows()
+      .filter(({ text }) => !/^permissions:/m.test(text))
+      .map(({ file }) => file);
+
+    expect(withoutPermissions).toEqual([]);
+  });
 });
