@@ -127,7 +127,11 @@ const generateFromSignal = defineTool({
       .array(z.string())
       .min(1)
       .describe('e.g. linkedin_post, blog_article, tweet, newsletter'),
-    additional_context: z.string().optional(),
+    additional_context: z
+      .string()
+      .max(2000)
+      .optional()
+      .describe('Optional extra instructions, at most 2000 characters'),
     language: z.enum(['en', 'bg', 'de']).optional(),
   },
   annotations: mutating,
