@@ -78,7 +78,8 @@ jobs:
         if: steps.head.outputs.deploy == 'true'
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: projects/952474168989/locations/global/workloadIdentityPools/github-actions/providers/github-mcp-repo
+          service_account: github-actions@visibilio-ai-v2.iam.gserviceaccount.com
 
       - name: Set up gcloud
         if: steps.head.outputs.deploy == 'true'
