@@ -39,4 +39,12 @@ describe('workflow hardening ratchet — every file in .github/workflows', () =>
 
     expect(withoutPermissions).toEqual([]);
   });
+
+  it('passes no long-lived cloud credential to a sign-in action', () => {
+    const withStoredKey = readWorkflows()
+      .filter(({ text }) => /^\s*credentials_json:/m.test(text))
+      .map(({ file }) => file);
+
+    expect(withStoredKey).toEqual([]);
+  });
 });
