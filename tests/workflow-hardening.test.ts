@@ -16,6 +16,23 @@ function remoteActionRefs(text: string): ReadonlyArray<string> {
     .filter((ref) => !ref.startsWith('./') && !ref.startsWith('docker://'));
 }
 
+function jobsOf(text: string): ReadonlyArray<{ readonly name: string; readonly body: string }> {
+  const jobsSection = text.split(/^jobs:\s*$/m)[1] ?? '';
+  return [...jobsSection.matchAll(/^ {2}([\w-]+):\s*\n((?:(?: {4}.*)?\n)*)/gm)].map((match) => ({
+    name: match[1] ?? '',
+    body: match[2] ?? '',
+  }));
+}
+
+function jobsWithoutEnvironment(isGuarded: (jobBody: string) => boolean): ReadonlyArray<string> {
+  return readWorkflows().flatMap(({ file, text }) =>
+    jobsOf(text)
+      .filter(({ body }) => isGuarded(body))
+      .filter(({ body }) => !/^ {4}environment:/m.test(body))
+      .map(({ name }) => `${file}: ${name}`)
+  );
+}
+
 describe('workflow hardening ratchet — every file in .github/workflows', () => {
   // Regression guard — already passes; stops the ratchet from passing on an empty directory.
   it('finds the workflow files it guards', () => {
@@ -75,5 +92,29 @@ describe('workflow hardening ratchet — every file in .github/workflows', () =>
       .map(({ file }) => file);
 
     expect(withoutIdToken).toEqual([]);
+  });
+
+  // Regression guard — already passes; GitHub creates an unknown environment name on first
+  // use with no protection, so a typo or a new name would silently drop the required review.
+  it('uses only the environments that exist and are protected', () => {
+    const PROTECTED = ['production', 'npm'];
+    const unknown = readWorkflows().flatMap(({ file, text }) =>
+      [...text.matchAll(/^\s+environment:[ \t]*(\S.*)?\n(?:\s+name:[ \t]*(\S.*))?/gm)]
+        .map((match) => (match[1] ?? match[2] ?? '').trim().replace(/^['"]|['"]$/g, ''))
+        .filter((name) => !PROTECTED.includes(name))
+        .map((name) => `${file}: ${name}`)
+    );
+
+    expect(unknown).toEqual([]);
+  });
+
+  it('runs every job that signs in to a cloud provider in a protected environment', () => {
+    expect(jobsWithoutEnvironment((body) => /^\s*workload_identity_provider:/m.test(body))).toEqual(
+      []
+    );
+  });
+
+  it('runs every job that publishes a package in a protected environment', () => {
+    expect(jobsWithoutEnvironment((body) => /\bnpm publish\b/.test(body))).toEqual([]);
   });
 });
