@@ -113,4 +113,8 @@ describe('workflow hardening ratchet — every file in .github/workflows', () =>
       []
     );
   });
+
+  it('runs every job that publishes a package in a protected environment', () => {
+    expect(jobsWithoutEnvironment((body) => /\bnpm publish\b/.test(body))).toEqual([]);
+  });
 });
