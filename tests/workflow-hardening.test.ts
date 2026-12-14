@@ -39,4 +39,41 @@ describe('workflow hardening ratchet — every file in .github/workflows', () =>
 
     expect(withoutPermissions).toEqual([]);
   });
+
+  it('passes no long-lived cloud credential to a sign-in action', () => {
+    const withStoredKey = readWorkflows()
+      .filter(({ text }) => /^\s*credentials_json:/m.test(text))
+      .map(({ file }) => file);
+
+    expect(withStoredKey).toEqual([]);
+  });
+
+  it('runs every deployed service as an identity other than the one the workflow signs in as', () => {
+    const sharedIdentities = readWorkflows().flatMap(({ file, text }) => {
+      const runtimeAccounts = [...text.matchAll(/--service-account=(\S+)/g)].map((m) => m[1]);
+      if (runtimeAccounts.length === 0) return [];
+      const signInAccount = /^\s*service_account:\s*['"]?([^\s'"#]+)/m.exec(text)?.[1];
+      if (signInAccount === undefined) return [`${file}: signs in as an undeclared account`];
+      return runtimeAccounts
+        .filter((account) => account === signInAccount)
+        .map((account) => `${file}: ${account}`);
+    });
+
+    expect(sharedIdentities).toEqual([]);
+  });
+
+  // Regression guard — already passes; the OIDC token that workload identity needs is
+  // requested only by id-token: write, and a job-level permissions block would replace it.
+  it('grants id-token: write to every workflow that signs in with workload identity', () => {
+    const withoutIdToken = readWorkflows()
+      .filter(({ text }) => /^\s*workload_identity_provider:/m.test(text))
+      .filter(({ text }) => {
+        const topLevel = /^permissions:\n((?:[ \t]+\S.*\n)+)/m.exec(text)?.[1] ?? '';
+        const jobLevelOverride = /^[ \t]+permissions:/m.test(text);
+        return !/^\s+id-token:\s*write\s*$/m.test(topLevel) || jobLevelOverride;
+      })
+      .map(({ file }) => file);
+
+    expect(withoutIdToken).toEqual([]);
+  });
 });
