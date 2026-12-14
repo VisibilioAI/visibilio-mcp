@@ -47,4 +47,18 @@ describe('workflow hardening ratchet — every file in .github/workflows', () =>
 
     expect(withStoredKey).toEqual([]);
   });
+
+  it('runs every deployed service as an identity other than the one the workflow signs in as', () => {
+    const sharedIdentities = readWorkflows().flatMap(({ file, text }) => {
+      const runtimeAccounts = [...text.matchAll(/--service-account=(\S+)/g)].map((m) => m[1]);
+      if (runtimeAccounts.length === 0) return [];
+      const signInAccount = /^\s*service_account:\s*['"]?([^\s'"#]+)/m.exec(text)?.[1];
+      if (signInAccount === undefined) return [`${file}: signs in as an undeclared account`];
+      return runtimeAccounts
+        .filter((account) => account === signInAccount)
+        .map((account) => `${file}: ${account}`);
+    });
+
+    expect(sharedIdentities).toEqual([]);
+  });
 });
