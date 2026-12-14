@@ -31,6 +31,7 @@ jobs:
   deploy:
     name: Deploy to Cloud Run (${{ github.event.inputs.target || 'prod' }})
     runs-on: ubuntu-latest
+    environment: production
     concurrency:
       group: deploy-cloud-run-${{ github.event.inputs.target || 'prod' }}
       cancel-in-progress: false
