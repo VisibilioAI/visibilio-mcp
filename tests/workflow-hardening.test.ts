@@ -61,4 +61,19 @@ describe('workflow hardening ratchet — every file in .github/workflows', () =>
 
     expect(sharedIdentities).toEqual([]);
   });
+
+  // Regression guard — already passes; the OIDC token that workload identity needs is
+  // requested only by id-token: write, and a job-level permissions block would replace it.
+  it('grants id-token: write to every workflow that signs in with workload identity', () => {
+    const withoutIdToken = readWorkflows()
+      .filter(({ text }) => /^\s*workload_identity_provider:/m.test(text))
+      .filter(({ text }) => {
+        const topLevel = /^permissions:\n((?:[ \t]+\S.*\n)+)/m.exec(text)?.[1] ?? '';
+        const jobLevelOverride = /^[ \t]+permissions:/m.test(text);
+        return !/^\s+id-token:\s*write\s*$/m.test(topLevel) || jobLevelOverride;
+      })
+      .map(({ file }) => file);
+
+    expect(withoutIdToken).toEqual([]);
+  });
 });
