@@ -94,6 +94,20 @@ describe('workflow hardening ratchet — every file in .github/workflows', () =>
     expect(withoutIdToken).toEqual([]);
   });
 
+  // Regression guard — already passes; GitHub creates an unknown environment name on first
+  // use with no protection, so a typo or a new name would silently drop the required review.
+  it('uses only the environments that exist and are protected', () => {
+    const PROTECTED = ['production', 'npm'];
+    const unknown = readWorkflows().flatMap(({ file, text }) =>
+      [...text.matchAll(/^\s+environment:[ \t]*(\S.*)?\n(?:\s+name:[ \t]*(\S.*))?/gm)]
+        .map((match) => (match[1] ?? match[2] ?? '').trim().replace(/^['"]|['"]$/g, ''))
+        .filter((name) => !PROTECTED.includes(name))
+        .map((name) => `${file}: ${name}`)
+    );
+
+    expect(unknown).toEqual([]);
+  });
+
   it('runs every job that signs in to a cloud provider in a protected environment', () => {
     expect(jobsWithoutEnvironment((body) => /^\s*workload_identity_provider:/m.test(body))).toEqual(
       []
