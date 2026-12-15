@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.2.10 — 2026-12-15
+
+### Added
+
+- **Hub live-article tools.** `update_hub_publication`, `unpublish_from_hub` and `sync_hub` change, remove and resynchronize an article that is live on a content hub. `preview_hub_publication` shows what a publication would do, without publishing.
+- **`get_generation_job_status` and `get_revision_status`** follow a background job. `generate_cover_image`, `repurpose_content_item`, `scan_source` and `translate_content_item` now start a job and return its id at once. `translate_content_item` falls back to a direct translation when jobs are not available.
+- **`start_workflow` takes an optional `language`.** When it is omitted, the product's default language is used.
+- `get_content_item` shows the summary bullets, the FAQ, the sources and the author. `update_content_item` edits the summary bullets, the FAQ, the call to action and the cover metadata.
+- `list_sources` shows the scan health of each source. `list_content_hubs` shows the hub type and the product, and `list_products` shows the product type.
+- An edit or a restore that leaves a live hub page out of date now says so.
+
+### Changed
+
+- **`generate_from_signal` limits `additional_context` to 2000 characters**, the limit that the API already applies. The field description states the limit, and a longer value is refused before any request is sent.
+- **Tool arguments are checked before a request is sent:** number bounds, enum values and date and date-time formats. A tool that takes no argument refuses unknown arguments.
+- **A failed tool call returns `isError: true`**, with the same text as before.
+- `get_workflow_status` returns a status at once instead of waiting. When a run waits for confirmation, it points to `confirm_workflow`.
+- `generate_from_signal` tells the agent to pass `signal_id` to `create_content_item`, and saving the content marks the signal as used.
+- The default request timeout is 15 minutes. A cancelled tool call cancels its request, and long operations report progress. Only idempotent requests are retried, so a `POST` is never sent twice after a 429 or 5xx answer.
+- Long reads stay within a 25,000-character answer.
+- Tool descriptions and annotations (read-only, destructive, idempotent, open world) match what each tool does.
+- The session context is kept separately for each credential. On the legacy SSE transport, a message must use the same credential as its session.
+- The OAuth discovery documents and the `/mcp` preflight answer with CORS headers.
+
+### Fixed
+
+- `add_signal_to_plan` reads the planned topic id in both spellings and reports whether the topic was placed, already existed or has no date.
+- `get_planned_topic_brief` accepts UUID topic ids.
+- `list_planned_topics` shows the calendar date of the plan, and `list_content_plans` shows the period of every plan and filters by the `expired` status.
+- A list that is empty because of a filter is reported differently from an account with no items.
+- `list_signals` and `get_signal` tell an unscored signal from a signal that scored 0.
+- `search_knowledge` reads the relevance score and keeps the product scope.
+- `search` and `fetch` return the published URL and keep tables and links in the text.
+- `get_published_feed` includes the whole "to" day.
+- `list_content_item_versions` shows the full edit note.
+- Recommendation topics show their title instead of `[object Object]`.
+- `request_content_changes` accepts only a known reason.
+- Answer texts report the real changed fields, the cancel reason and any publication drift.
+- An organization-scoped 403 from OAuth shows a clear message.
+
 ## 0.2.9 — 2026-10-20
 
 ### Fixed
