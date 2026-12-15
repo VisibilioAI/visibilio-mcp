@@ -33,7 +33,7 @@ export function buildRequestScope(extra: ToolExtra): RequestScope {
 }
 
 export const SERVER_NAME = '@visibilio/mcp';
-export const SERVER_VERSION = '0.2.9';
+export const SERVER_VERSION = '0.2.10';
 
 export interface BuildServerOptions {
   settings?: Settings;
